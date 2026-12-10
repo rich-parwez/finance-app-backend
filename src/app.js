@@ -7,31 +7,29 @@ import feedbackRoutes from "./routes/feedback.route.js";
 
 const app = express();
 
-// Percayai proxy (wajib di Vercel agar IP user terbaca akurat oleh rate limiter)
 app.set("trust proxy", 1);
 
-// Bersihkan spasi dan garis miring di akhir URL pada ALLOWED_ORIGIN
 const allowedOrigins = (process.env.ALLOWED_ORIGIN || "")
   .split(",")
   .map((origin) => origin.trim().replace(/\/$/, ""))
   .filter(Boolean);
 
-const corsOptions = {
-  origin(origin, callback) {
-    const cleanOrigin = origin ? origin.replace(/\/$/, "") : "";
-    if (!cleanOrigin || allowedOrigins.length === 0 || allowedOrigins.includes(cleanOrigin)) {
-      return callback(null, true);
-    }
-    // Kembalikan false (bukan new Error) agar Express tidak crash 500 saat preflight
-    return callback(null, false);
-  },
-  methods: ["GET", "POST", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Accept"],
-};
+app.use(
+  cors({
+    origin(origin, callback) {
+      const cleanOrigin = origin ? origin.replace(/\/$/, "") : "";
+      if (!cleanOrigin || allowedOrigins.length === 0 || allowedOrigins.includes(cleanOrigin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+    methods: ["GET", "POST", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Accept"],
+  })
+);
 
-app.use(cors(corsOptions));
-app.options("*", cors(corsOptions));
-// Rate limit umum untuk data saham (maks 45 request per menit per IP)
+app.use(express.json({ limit: "20kb" }));
+
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 45,
@@ -43,7 +41,6 @@ const apiLimiter = rateLimit({
   },
 });
 
-// Rate limit ketat untuk form feedback (maks 3 pesan per 15 menit per IP)
 const feedbackLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 3,
@@ -55,7 +52,6 @@ const feedbackLimiter = rateLimit({
   },
 });
 
-// Routes
 app.get("/", (req, res) => {
   res.json({
     message: "Welcome to Tickr API!",
