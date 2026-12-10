@@ -10,25 +10,27 @@ const app = express();
 // Percayai proxy (wajib di Vercel agar IP user terbaca akurat oleh rate limiter)
 app.set("trust proxy", 1);
 
-// Kunci CORS hanya untuk domain frontend yang diizinkan
+// Bersihkan spasi dan garis miring di akhir URL pada ALLOWED_ORIGIN
 const allowedOrigins = (process.env.ALLOWED_ORIGIN || "")
   .split(",")
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/$/, ""))
   .filter(Boolean);
 
-app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      return callback(new Error("Not allowed by CORS"));
-    },
-  })
-);
+const corsOptions = {
+  origin(origin, callback) {
+    const cleanOrigin = origin ? origin.replace(/\/$/, "") : "";
+    if (!cleanOrigin || allowedOrigins.length === 0 || allowedOrigins.includes(cleanOrigin)) {
+      return callback(null, true);
+    }
+    // Kembalikan false (bukan new Error) agar Express tidak crash 500 saat preflight
+    return callback(null, false);
+  },
+  methods: ["GET", "POST", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Accept"],
+};
 
-app.use(express.json({ limit: "20kb" }));
-
+app.use(cors(corsOptions));
+app.options("*", cors(corsOptions));
 // Rate limit umum untuk data saham (maks 45 request per menit per IP)
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000,
